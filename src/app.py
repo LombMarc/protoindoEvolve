@@ -198,6 +198,17 @@ def _get_graph_sqlite():
         "edges": [{"source": e[0], "target": e[1], "label": e[2]} for e in edges],
     })
 
+# -------- Docs (rendered in the FE Docs tab) --------
+DOCS_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "usage-guide.md")
+
+@app.route("/api/docs")
+def get_docs():
+    try:
+        with open(DOCS_PATH, "r", encoding="utf-8") as f:
+            return f.read(), 200, {"Content-Type": "text/markdown; charset=utf-8"}
+    except FileNotFoundError:
+        return jsonify({"error": "docs/usage-guide.md not found"}), 404
+
 # -------- Bulk import from a rules .txt file --------
 @app.route("/api/import", methods=["POST"])
 def import_rules():

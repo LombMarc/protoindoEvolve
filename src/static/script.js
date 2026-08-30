@@ -178,9 +178,23 @@ async function loadGraph() {
     });
 }
 
+// -------- DOCS --------
+async function loadDocs() {
+    const container = document.getElementById('docsContent');
+    try {
+        const res = await fetch('/api/docs');
+        if (!res.ok) throw new Error(await res.text());
+        const markdown = await res.text();
+        container.innerHTML = `<div class="card-body docs-body">${marked.parse(markdown)}</div>`;
+    } catch (e) {
+        container.innerHTML = `<div class="card-body text-danger">Could not load docs: ${e.message}</div>`;
+    }
+}
+
 // -------- INIT --------
 document.addEventListener('DOMContentLoaded', () => {
     loadStages();
     populateStageSelects();
     loadGraph();
+    loadDocs();
 });

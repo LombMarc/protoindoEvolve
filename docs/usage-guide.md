@@ -1,122 +1,145 @@
-# Frontend Guide — Phonolinguistic Evolution Web App
+# Usage Guide — Phonolinguistic Evolution Web App
 
-This guide covers using the browser UI at `http://localhost:5050/` (the four
-tabs: **View Data**, **Add Data**, **Evolve Word**, **Graph**). For raw API
-calls / curl, see `docs.md` instead.
+This guide covers using the browser UI (the tabs: **View Data**, **Add
+Data**, **Evolve Word**, **Graph**, **Docs**). For raw API calls / curl
+examples instead, see `docs.md` in the project root.
 
 ## Definitions
 
 | Term          | Meaning in this app                                                        |
-|---------------|-------------------------------------------------------------------------------|
+|---------------|-----------------------------------------------------------------------------|
 | **Stage**     | A point in time for a language, e.g. `PIE`, `PreGmc`, `OldEnglish`. Words belong to a stage; rules move a word from one stage to another. |
 | **Law**       | A named group of rules that together move one Stage to another, e.g. "Grimm's Law" (PIE → PreGmc). |
 | **Rule**      | One regex find/replace inside a Law (`fromPattern` → `toReplacement`), applied in a set order (`orderInLaw`). |
-| **Precedence**| An exception saying "this rule must run before that other rule", even across two different Laws. There's currently no UI for this — it's added via the API directly, see `docs.md` section 4. |
-
-⚠️ **Known UI gap:** the View tab shows Stage and Law *names*, but not their
-numeric IDs — and the Add Rule form asks for a numeric **Law ID**. To find a
-Law's ID, open your browser's dev tools (right-click the law → Inspect) and
-read its `data-id` attribute, or just call `GET /api/laws/<stage_name>` in a
-new tab / curl and read `id` from the JSON. Same applies if you ever need a
-Rule's ID for a precedence edge.
+| **Precedence**| An exception saying "this rule must run before that other rule", even across two different Laws. There's no UI for this yet — added via the API directly, see `docs.md`. |
 
 ---
 
-## 1. How to evolve a word
+## Rule file format (for the Import Rules File card)
+
+Rule sets can be written as a plain `.txt` file and bulk-imported instead of
+entering every stage/law/rule by hand. The format:
+
+```
+ḱ                       > "k";    ǵ(ʰ)?      > "g";
+m̥                       > "um";
+# PrePGmc > EarlyPGmc:
+m$                      > "n";    m(?=θ|t|d) > "n";
+# EarlyPGmc > LatePGmc:
+ɣʷ(?=[^ɑeiu])           > "g";    ɣʷ         > "w";
+```
+
+Rules:
+
+- **Each rule** is written as `pattern > "replacement";`.
+- **Multiple rules can share one line**, separated by `;`. Whitespace/tabs
+  around `>` and `;` are ignored, so you can align columns freely.
+- **Replacements** can mix a quoted literal with a bare backreference, e.g.
+  `"ą"\2` (literal `ą` followed by capture group 2) or `\1"ːː"` (group 1
+  followed by literal `ːː`). These get flattened automatically into a
+  regular Python/`regex` replacement string — you don't need to do this
+  conversion yourself.
+- **`# StageA > StageB:`** on its own line marks the start of a new Law.
+  Every rule from that line down to the next such header (or end of file)
+  belongs to a Law moving words from `StageA` to `StageB`, applied in the
+  order they appear in the file.
+- **Rules before the first header** belong to an implicit first Law, whose
+  source stage is whatever you set as "Initial Stage" at import time
+  (defaults to `PIE`), and whose target stage is inferred from the first
+  header's source stage.
+- **Any other line starting with `#`** is treated as an ordinary comment
+  and ignored.
+- **Pattern/replacement syntax** should be valid for the `regex` Python
+  package (a superset of stdlib `re`) — it supports `\K`, variable-length
+  lookbehind, and backreferences, which many phonological rules need.
+
+Once uploaded (Add Data tab → **Import Rules File**), the app creates any
+Stages that don't already exist, one Law per header block, and every rule
+inside it — safe to re-upload the same file, since already-imported
+stages/laws/rules are detected and skipped rather than duplicated.
+
+---
+
+## How to evolve a word
 
 Go to the **🚀 Evolve Word** tab.
 
-1. In the first box, type the word to evolve (e.g. `ḱm̥tóm`).
-2. In the second box, type the exact **Stage name** it currently belongs to
-   (e.g. `PIE`) — must match a Stage you've already created.
+1. Type the word to evolve (e.g. `ḱm̥tóm`).
+2. Pick its current **Stage** from the dropdown (e.g. `PIE`) — this only
+   lists stages that already exist.
 3. Click **Evolve!**
 
-You'll get a card showing:
-- Each rule that was attempted, with the Law it belongs to as a badge, and
-  the word's state after that rule (rules that didn't match are shown
-  greyed out with "(no match)").
-- A **Final** result at the bottom.
+You'll get a card listing each rule that was attempted (with its Law as a
+badge, and the word's state after that rule — rules that didn't match are
+greyed out with "(no match)"), and a **Final** result at the bottom.
 
-**Evolving through multiple stages (e.g. all the way from PIE to Old
-English):** the Evolve tab only applies rules that start at the exact Stage
-name you typed — it won't automatically hop across several Laws in one
-click. To go further, take the **Final** word from the result, then repeat
-the process with that word and the **next** Stage name in your chain (e.g.
-evolve from `PIE` → get result → evolve that result again starting from
-`PreGmc` → and so on).
+**Evolving through multiple stages:** the Evolve tab only applies rules
+attached to the exact Stage you picked — it won't automatically hop across
+several Laws in one click. To go further, take the **Final** word, then
+repeat the process choosing the next Stage in your chain as the new start
+stage.
 
 ---
 
-## 2. How to add a new stage
+## How to add a new stage
 
-Go to the **✏️ Add Data** tab → **Add Stage** card.
+Go to **✏️ Add Data** → **Add Stage**:
 
-1. **Name** — the exact stage identifier you'll reference everywhere else
-   (e.g. `PreGmc`). This is case-sensitive and used as the lookup key, so
-   keep it short and consistent.
-2. **Description** — free text, e.g. "Pre-Proto-Germanic".
-3. Click **Create**.
-
-The Stages list on the View tab refreshes automatically.
+1. **Name** — the exact stage identifier used everywhere else (e.g.
+   `PreGmc`). Case-sensitive, used as the lookup key.
+2. **Description** — free text.
+3. Click **Create**. It immediately appears in every Stage dropdown across
+   the app.
 
 ---
 
-## 3. How to add a new rule
+## How to add a new rule
 
-Rules always belong to an existing Law, so create the Law first if you
-haven't (see section 4 below).
+Rules always belong to an existing Law, so create the Law first (Add Data →
+Add Law) if you haven't.
 
-Go to the **✏️ Add Data** tab → **Add Rule** card:
+Go to **✏️ Add Data** → **Add Rule**:
 
-1. **Regex Pattern** — the `fromPattern`, e.g. `ḱ`.
-2. **Replacement** — the `toReplacement`, e.g. `k`.
-3. **Order in Law** — a number controlling where this rule falls in the
-   sequence relative to other rules in the same Law (lower runs first).
-4. **Law ID** — the numeric ID of the Law this rule belongs to (see the
-   ⚠️ note above on finding it).
-5. **Source Stage** / **Target Stage** — the exact Stage names this
-   specific rule moves the word between (usually matching the Law's own
-   source/target, but kept separate in case a Law's rules span more than
-   one stage internally).
+1. **Source Stage** — pick from the dropdown. This filters the Law dropdown
+   below it.
+2. **Law** — pick the Law this rule belongs to (only Laws whose source
+   stage matches step 1 are shown).
+3. **Target Stage** — pick where this specific rule lands.
+4. **Regex Pattern** / **Replacement** — the `fromPattern` and
+   `toReplacement` (see the format notes above if adapting from a `.txt`
+   rule set).
+5. **Order in Law** — a number controlling sequence within the Law (lower
+   runs first).
 6. Click **Create Rule**.
 
-Go to the **📋 View Data** tab, click the Stage then the Law, to confirm the
-rule shows up in the Rules list.
+Check the View tab (click the Stage, then the Law) to confirm it landed.
 
-**Note:** cross-Law precedence exceptions (e.g. "this Grimm's Law rule must
-run before that Verner's Law rule") aren't supported from the UI yet — use
-the `POST /api/rules/precedence` call described in `docs.md`.
+**Note:** cross-Law precedence exceptions aren't supported from the UI yet
+— use `POST /api/rules/precedence` as described in `docs.md`.
 
 ---
 
-## 4. How to add a full new language evolution (a chain of stages)
+## How to add a full new language evolution (a chain of stages)
 
-This is really just repeating sections 2 and 3 for each step of the chain,
-plus one Law per transition. Example: `PIE → PreGmc → EarlyPGmc → LatePGmc`.
+Two ways to do this:
 
-1. **Create every Stage first** (Add Data → Add Stage), one at a time:
-   `PIE`, `PreGmc`, `EarlyPGmc`, `LatePGmc`.
+**A. Bulk import (fastest):** write your rule set as a `.txt` file using
+the format above, with a `# StageA > StageB:` header at each transition,
+then use **Import Rules File** on the Add Data tab. One upload creates
+every Stage, Law, and Rule in the chain.
 
-2. **Create one Law per transition** (Add Data → Add Law):
-   - Name: e.g. "Grimm's Law", Source Stage: `PIE`, Target Stage: `PreGmc`.
-   - Name: e.g. "PrePGmc to EarlyPGmc", Source Stage: `PreGmc`, Target
-     Stage: `EarlyPGmc`.
-   - Name: e.g. "EarlyPGmc to LatePGmc", Source Stage: `EarlyPGmc`, Target
-     Stage: `LatePGmc`.
+**B. Manual, step by step:**
 
-3. **Add the rules for each Law** (Add Data → Add Rule), one at a time, as
-   in section 3 — remembering to look up each Law's ID first, and to give
-   each rule the right `orderInLaw` so the sequence within that Law is
-   correct.
-
-4. **Check your work on the View tab**: click a Stage → see its Laws →
-   click a Law → see its Rules, confirming everything landed where you
-   expect.
-
-5. **Check the full structure on the Graph tab** — it renders every Stage
-   (blue rounded boxes), Law (orange diamonds), and Rule (green ellipses)
-   with their connections, which is a fast way to spot a rule attached to
-   the wrong Law or stage.
-
-6. **Evolve a word through the whole chain** using the Evolve tab, one
-   stage-hop at a time, as described in section 1.
+1. **Create every Stage first** (Add Data → Add Stage): e.g. `PIE`,
+   `PreGmc`, `EarlyPGmc`, `LatePGmc`.
+2. **Create one Law per transition** (Add Data → Add Law), picking Source
+   and Target Stage from the dropdowns each time.
+3. **Add the rules for each Law** (Add Data → Add Rule) as above, one at a
+   time, with the right `orderInLaw`.
+4. **Check the View tab** (Stage → Law → Rules) to confirm everything
+   landed correctly.
+5. **Check the Graph tab** — Stages (blue rounded boxes), Laws (orange
+   diamonds), and Rules (green ellipses) are all connected, which is a fast
+   way to spot a rule attached to the wrong Law or stage.
+6. **Evolve a word through the whole chain**, one stage-hop at a time, as
+   described above.
