@@ -1,6 +1,7 @@
 # app.py
 import os
 from flask import Flask, request, jsonify, render_template
+from rule_import import parse_rules_text, import_segments
 
 # -------- Backend selection --------
 # DB_BACKEND=sqlite (default) or DB_BACKEND=neo4j
@@ -196,6 +197,20 @@ def _get_graph_sqlite():
         "nodes": list(nodes.values()),
         "edges": [{"source": e[0], "target": e[1], "label": e[2]} for e in edges],
     })
+
+# -------- Bulk import from a rules .txt file --------
+@app.route("/api/import", methods=["POST"])
+def import_rules():
+    if "file" not in request.files:
+        return jsonify({"error": "Missing 'file'"}), 400
+    initial_stage = request.form.get("initialStage", "PIE")
+    try:
+        text = request.files["file"].read().decode("utf-8")
+        segments = parse_rules_text(text, initial_source_stage=initial_stage)
+        summary = import_segments(models, segments)
+        return jsonify(summary), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5050, debug=True)

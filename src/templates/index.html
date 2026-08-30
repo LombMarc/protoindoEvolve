@@ -13,7 +13,7 @@
 <body>
     <div class="container py-4">
         <h1 class="text-center mb-4">🧬 Phonolinguistic Evolution Framework</h1>
-        
+
         <!-- Tabs -->
         <ul class="nav nav-tabs" id="mainTabs" role="tablist">
             <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#view">📋 View Data</button></li>
@@ -51,24 +51,55 @@
                             <input id="stageDesc" class="form-control mb-2" placeholder="Description">
                             <button class="btn btn-primary" onclick="addStage()">Create</button>
                         </div></div>
+
                         <div class="card mb-3"><div class="card-body">
                             <h5>Add Law</h5>
                             <input id="lawName" class="form-control mb-2" placeholder="Law Name">
                             <input id="lawDesc" class="form-control mb-2" placeholder="Description">
-                            <input id="lawSource" class="form-control mb-2" placeholder="Source Stage (exact name)">
-                            <input id="lawTarget" class="form-control mb-2" placeholder="Target Stage (exact name)">
+                            <label class="form-label small text-muted mb-0">Source Stage</label>
+                            <select id="lawSource" class="form-select stage-select mb-2">
+                                <option value="" disabled selected>Select stage…</option>
+                            </select>
+                            <label class="form-label small text-muted mb-0">Target Stage</label>
+                            <select id="lawTarget" class="form-select stage-select mb-2">
+                                <option value="" disabled selected>Select stage…</option>
+                            </select>
                             <button class="btn btn-primary" onclick="addLaw()">Create</button>
                         </div></div>
+
+                        <div class="card"><div class="card-body">
+                            <h5>Import Rules File</h5>
+                            <p class="small text-muted">
+                                Upload a "<code>pattern &gt; "replacement";</code>" rules file
+                                (with optional <code># StageA &gt; StageB:</code> headers).
+                                Stages, Laws, and Rules are created automatically —
+                                safe to re-upload the same file, duplicates are skipped.
+                            </p>
+                            <label class="form-label small text-muted mb-0">Initial Stage (for rules before the first header)</label>
+                            <input id="importInitialStage" class="form-control mb-2" value="PIE">
+                            <input id="importFile" type="file" accept=".txt" class="form-control mb-2">
+                            <button class="btn btn-warning" onclick="importRulesFile()">Upload &amp; Import</button>
+                        </div></div>
                     </div>
+
                     <div class="col-md-6">
                         <div class="card"><div class="card-body">
                             <h5>Add Rule</h5>
+                            <label class="form-label small text-muted mb-0">Source Stage</label>
+                            <select id="ruleSource" class="form-select stage-select mb-2" onchange="onRuleSourceChange()">
+                                <option value="" disabled selected>Select stage…</option>
+                            </select>
+                            <label class="form-label small text-muted mb-0">Law (rules for this Law's source stage)</label>
+                            <select id="ruleLawId" class="form-select mb-2">
+                                <option value="" disabled selected>Select source stage first…</option>
+                            </select>
+                            <label class="form-label small text-muted mb-0">Target Stage</label>
+                            <select id="ruleTarget" class="form-select stage-select mb-2">
+                                <option value="" disabled selected>Select stage…</option>
+                            </select>
                             <input id="ruleFrom" class="form-control mb-2" placeholder="Regex Pattern (e.g., ḱ)">
                             <input id="ruleTo" class="form-control mb-2" placeholder="Replacement (e.g., k)">
                             <input id="ruleOrder" class="form-control mb-2" placeholder="Order in Law (number)" type="number">
-                            <input id="ruleLawId" class="form-control mb-2" placeholder="Law ID (from View tab)">
-                            <input id="ruleSource" class="form-control mb-2" placeholder="Source Stage">
-                            <input id="ruleTarget" class="form-control mb-2" placeholder="Target Stage">
                             <button class="btn btn-success" onclick="addRule()">Create Rule</button>
                         </div></div>
                     </div>
@@ -81,7 +112,9 @@
                     <div class="col-md-6">
                         <div class="input-group mb-3">
                             <input id="evolveWord" class="form-control" placeholder="Word (e.g., ḱm̥tóm)">
-                            <input id="evolveStage" class="form-control" placeholder="Start Stage (e.g., PIE)">
+                            <select id="evolveStage" class="form-select stage-select">
+                                <option value="" disabled selected>Select start stage…</option>
+                            </select>
                             <button class="btn btn-warning" onclick="evolveWord()">Evolve!</button>
                         </div>
                     </div>

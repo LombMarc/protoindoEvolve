@@ -8,14 +8,39 @@ async function apiFetch(endpoint, options = {}) {
     return res.json();
 }
 
+// -------- DROPDOWNS --------
+// Fills every <select class="stage-select"> with the current list of stages.
+async function populateStageSelects() {
+    const stages = await apiFetch('/stages');
+    document.querySelectorAll('select.stage-select').forEach(sel => {
+        const prevValue = sel.value;
+        sel.innerHTML = '<option value="" disabled selected>Select stage…</option>' +
+            stages.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+        if (stages.some(s => s.name === prevValue)) sel.value = prevValue;
+    });
+}
+
+// Fills the Add Rule "Law" dropdown based on the chosen source stage.
+async function onRuleSourceChange() {
+    const stageName = document.getElementById('ruleSource').value;
+    const lawSelect = document.getElementById('ruleLawId');
+    if (!stageName) {
+        lawSelect.innerHTML = '<option value="" disabled selected>Select source stage first…</option>';
+        return;
+    }
+    const laws = await apiFetch(`/laws/${stageName}`);
+    lawSelect.innerHTML = laws.length
+        ? laws.map(l => `<option value="${l.id}">${l.name}</option>`).join('')
+        : '<option value="" disabled selected>No laws for this stage — create one first</option>';
+}
+
 // -------- VIEW: Stages, Laws, Rules --------
 async function loadStages() {
     const stages = await apiFetch('/stages');
     const list = document.getElementById('stageList');
-    list.innerHTML = stages.map(s => 
-        `<li class="list-group-item stage-item" data-id="${s.id}" data-name="${s.name}">${s.name}</li>`
+    list.innerHTML = stages.map(s =>
+        `<li class="list-group-item stage-item" data-id="${s.id}" data-name="${s.name}">${s.name} <span class="text-muted small">(id: ${s.id})</span></li>`
     ).join('');
-    // Click handler for stages
     document.querySelectorAll('.stage-item').forEach(el => {
         el.onclick = () => loadLaws(el.dataset.id, el.dataset.name);
     });
@@ -24,26 +49,23 @@ async function loadStages() {
 async function loadLaws(stageId, stageName) {
     const laws = await apiFetch(`/laws/${stageName}`);
     const list = document.getElementById('lawList');
-    list.innerHTML = laws.length ? laws.map(l => 
-        `<li class="list-group-item law-item" data-id="${l.id}" data-name="${l.name}">${l.name}</li>`
+    list.innerHTML = laws.length ? laws.map(l =>
+        `<li class="list-group-item law-item" data-id="${l.id}" data-name="${l.name}">${l.name} <span class="text-muted small">(id: ${l.id})</span></li>`
     ).join('') : `<li class="list-group-item text-muted">No laws for ${stageName}</li>`;
-    
+
     document.querySelectorAll('.law-item').forEach(el => {
         el.onclick = () => loadRules(el.dataset.id);
     });
 }
 
 async function loadRules(lawId) {
-    // We need a get_rules_by_law endpoint – add it quickly in app.py!
-    // For now, fetch via direct query or assume we implement /api/rules?lawId=<id>
     try {
-        const res = await fetch(`/api/rules?lawId=${lawId}`);
-        const rules = await res.json();
+        const rules = await apiFetch(`/rules?lawId=${lawId}`);
         const list = document.getElementById('ruleList');
-        list.innerHTML = rules.length ? rules.map(r => 
-            `<li class="list-group-item">${r.fromPattern} → ${r.toReplacement} (order: ${r.orderInLaw})</li>`
+        list.innerHTML = rules.length ? rules.map(r =>
+            `<li class="list-group-item">${r.fromPattern} → ${r.toReplacement} (order: ${r.orderInLaw}) <span class="text-muted small">(id: ${r.id})</span></li>`
         ).join('') : `<li class="list-group-item text-muted">No rules for this law</li>`;
-    } catch(e) {
+    } catch (e) {
         document.getElementById('ruleList').innerHTML = `<li class="list-group-item text-danger">Error loading rules</li>`;
     }
 }
@@ -52,10 +74,11 @@ async function loadRules(lawId) {
 async function addStage() {
     const name = document.getElementById('stageName').value;
     const desc = document.getElementById('stageDesc').value;
-    if(!name) return alert('Name required');
-    await apiFetch('/stages', { method: 'POST', body: JSON.stringify({name, description: desc}) });
+    if (!name) return alert('Name required');
+    await apiFetch('/stages', { method: 'POST', body: JSON.stringify({ name, description: desc }) });
     alert('Stage created!');
     loadStages();
+    populateStageSelects();
 }
 
 async function addLaw() {
@@ -63,8 +86,8 @@ async function addLaw() {
     const desc = document.getElementById('lawDesc').value;
     const source = document.getElementById('lawSource').value;
     const target = document.getElementById('lawTarget').value;
-    if(!name || !source || !target) return alert('All fields required');
-    await apiFetch('/laws', { method: 'POST', body: JSON.stringify({name, description: desc, source_stage: source, target_stage: target}) });
+    if (!name || !source || !target) return alert('All fields required');
+    await apiFetch('/laws', { method: 'POST', body: JSON.stringify({ name, description: desc, source_stage: source, target_stage: target }) });
     alert('Law created!');
 }
 
@@ -75,25 +98,48 @@ async function addRule() {
     const lawId = document.getElementById('ruleLawId').value;
     const source = document.getElementById('ruleSource').value;
     const target = document.getElementById('ruleTarget').value;
-    if(!from || !to || isNaN(order) || !lawId || !source || !target) return alert('All fields required');
-    await apiFetch('/rules', { method: 'POST', body: JSON.stringify({
-        fromPattern: from, toReplacement: to, orderInLaw: order, lawId, sourceStage: source, targetStage: target
-    })});
+    if (!from || !to || isNaN(order) || !lawId || !source || !target) return alert('All fields required');
+    await apiFetch('/rules', {
+        method: 'POST', body: JSON.stringify({
+            fromPattern: from, toReplacement: to, orderInLaw: order, lawId, sourceStage: source, targetStage: target
+        })
+    });
     alert('Rule created!');
+}
+
+// -------- IMPORT --------
+async function importRulesFile() {
+    const fileInput = document.getElementById('importFile');
+    const initialStage = document.getElementById('importInitialStage').value || 'PIE';
+    if (!fileInput.files.length) return alert('Choose a file first');
+
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+    formData.append('initialStage', initialStage);
+
+    const res = await fetch('/api/import', { method: 'POST', body: formData });
+    const result = await res.json();
+    if (!res.ok) {
+        alert('Import failed: ' + (result.error || 'unknown error'));
+        return;
+    }
+    alert(`Import complete — stages: ${result.stages_created}, laws: ${result.laws_created}, rules: ${result.rules_created} (skipped ${result.rules_skipped} duplicates)`);
+    loadStages();
+    populateStageSelects();
 }
 
 // -------- EVOLVE --------
 async function evolveWord() {
     const word = document.getElementById('evolveWord').value;
     const stage = document.getElementById('evolveStage').value;
-    if(!word || !stage) return alert('Word and Stage required');
-    
-    const result = await apiFetch('/evolve', { method: 'POST', body: JSON.stringify({word, startStage: stage}) });
+    if (!word || !stage) return alert('Word and Stage required');
+
+    const result = await apiFetch('/evolve', { method: 'POST', body: JSON.stringify({ word, startStage: stage }) });
     const container = document.getElementById('evolutionResult');
-    
+
     let html = `<div class="card"><div class="card-header">Original: <strong>${result.original}</strong></div>`;
     html += `<div class="card-body">`;
-    if(result.steps.length === 0) {
+    if (result.steps.length === 0) {
         html += `<p class="text-muted">No changes applied.</p>`;
     } else {
         html += `<ul class="list-group">`;
@@ -101,7 +147,7 @@ async function evolveWord() {
             const label = step.rule.includes('no match') ? 'text-secondary' : 'text-success';
             html += `<li class="list-group-item ${label}">
                 <span class="badge bg-info">${step.law || 'unknown law'}</span>
-                ${step.rule} 
+                ${step.rule}
                 <span class="float-end"><strong>${step.intermediate}</strong></span>
             </li>`;
         });
@@ -115,7 +161,7 @@ async function evolveWord() {
 // -------- GRAPH (Cytoscape) --------
 async function loadGraph() {
     const data = await apiFetch('/graph');
-    const cy = cytoscape({
+    cytoscape({
         container: document.getElementById('cy'),
         elements: [
             ...data.nodes.map(n => ({ data: { id: n.id, label: n.label, group: n.group } })),
@@ -135,8 +181,6 @@ async function loadGraph() {
 // -------- INIT --------
 document.addEventListener('DOMContentLoaded', () => {
     loadStages();
+    populateStageSelects();
     loadGraph();
 });
-
-// Add this to app.py to support /api/rules?lawId
-// (I'll include it in the backend snippet update)
